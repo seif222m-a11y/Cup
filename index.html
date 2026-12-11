@@ -37,6 +37,11 @@ button.x{border:0;background:none;color:var(--mut);font-size:12px;margin-top:4px
 .stg{font-weight:700;margin:14px 4px 6px}
 textarea{resize:vertical}
 .lg{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-inline-end:6px;background:var(--bd)}
+.pv{width:100%;border-radius:8px;margin-bottom:8px;display:block}
+.nw img{width:100%;border-radius:8px;margin-bottom:8px;display:block}
+.nw h3{margin:0 0 6px;font-size:16px}
+.nw p{margin:0;white-space:pre-wrap;line-height:1.7;font-size:14px}
+.nw .g{text-align:start;margin-top:8px}
 .empty{text-align:center;color:var(--mut);padding:24px 0}
 label{font-size:12px;color:var(--mut)}
 [hidden]{display:none!important}
@@ -50,6 +55,7 @@ label{font-size:12px;color:var(--mut)}
 <button data-t="s">الهدافين</button>
 <button data-t="p">إحصائيات</button>
 <button data-t="c">🏆 الأبطال</button>
+<button data-t="n">📰 الأخبار</button>
 <button data-t="e" id="et" hidden>＋ إضافة</button>
 </div>
 <div id="v"></div>
@@ -108,6 +114,17 @@ label{font-size:12px;color:var(--mut)}
 <button class="pri" id="ksv">حفظ المباراة</button>
 </div>
 </div>
+<div id="nadmin" hidden>
+<div class="card">
+<b>نشر خبر</b>
+<label>الصورة</label>
+<input id="nf" type="file" accept="image/*">
+<img id="npv" class="pv" hidden alt="">
+<textarea id="nb" rows="5" placeholder="اكتب الخبر هنا"></textarea>
+<input id="nt" placeholder="عنوان (اختياري)">
+<button class="pri" id="nps">نشر الخبر</button>
+</div>
+</div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getFirestore,collection,addDoc,setDoc,deleteDoc,doc,onSnapshot,query,orderBy} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -122,7 +139,7 @@ const app=initializeApp({
   appId:"1:771817444715:web:615b8e918749a4a67ce82e"
 });
 const db=getFirestore(app),auth=getAuth(app);
-let tab="m",players=[],matches=[],user=null,cl={groups:[]},clm=[];
+let tab="m",players=[],matches=[],user=null,cl={groups:[]},clm=[],news=[];
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null){if(x instanceof Node)e.append(x);else e.textContent=x}return e};
 let logos={};
@@ -137,6 +154,7 @@ function show(){
   $("admin").hidden=!(tab==="e"&&user);
   $("login").hidden=tab!=="l";
   $("cadmin").hidden=!(tab==="c"&&user);
+  $("nadmin").hidden=!(tab==="n"&&user);
 }
 function render(){
   const v=$("v");v.textContent="";show();
@@ -165,6 +183,17 @@ function render(){
     ["#","اللاعب","لعب","ف","ت","خ","+/-","نقاط"].forEach(x=>hd.append(el("th",0,x)));t.append(hd);
     rows.forEach((r,i)=>{const tr=el("tr");[i+1,nm(r.n),r.p,r.w,r.d,r.l,r.gd,r.pt].forEach((x,j)=>tr.append(el("td",j===7?"pts":"",x)));t.append(tr)});
     const c=el("div","card");c.append(t);v.append(c);
+  }else if(tab==="n"){
+    if(!news.length){v.append(el("div","empty","لسه مفيش أخبار"));return}
+    news.forEach(n=>{
+      const c=el("div","card nw");
+      if(n.img&&n.img.startsWith("data:image/")){const i=document.createElement("img");i.src=n.img;i.alt="";c.append(i)}
+      if(n.title)c.append(el("h3",0,n.title));
+      if(n.body)c.append(el("p",0,n.body));
+      c.append(el("div","g",new Date(n.ts).toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"})));
+      if(user){const b=el("button","x","حذف");b.onclick=()=>{if(b.dataset.s)deleteDoc(doc(db,"news",n.id));else{b.dataset.s=1;b.textContent="اضغط تاني للتأكيد"}};c.append(b)}
+      v.append(c);
+    });
   }else if(tab==="c"){
     const gs=cl.groups||[];
     const win=m=>m.hs>m.as?m.home:m.hs<m.as?m.away:(m.pen==="home"?m.home:m.pen==="away"?m.away:"");
@@ -315,6 +344,27 @@ $("ls").onclick=()=>{
 };
 $("ld").onclick=()=>{const n=$("ln").value;if(n)deleteDoc(doc(db,"logos",logoId(n)))};
 onSnapshot(collection(db,"logos"),s=>{logos={};s.docs.forEach(d=>{const v=d.data();logos[v.name]=v.img});render()});
+function postNews(img){
+  addDoc(collection(db,"news"),{title:$("nt").value.trim(),body:$("nb").value.trim(),img:img||"",ts:Date.now()})
+   .then(()=>{$("nt").value="";$("nb").value="";$("nf").value="";$("npv").hidden=true;msg($("nps"),"اتنشر ✅","نشر الخبر");document.querySelector('[data-t="n"]').click()})
+   .catch(()=>msg($("nps"),"فشل، اتأكد إنك داخل","نشر الخبر"));
+}
+$("nf").onchange=()=>{const f=$("nf").files[0],p=$("npv");if(f){p.src=URL.createObjectURL(f);p.hidden=false}else p.hidden=true};
+$("nps").onclick=()=>{
+  const f=$("nf").files[0];
+  if(!f&&!$("nt").value.trim()&&!$("nb").value.trim())return msg($("nps"),"اكتب الخبر أو اختار صورة","نشر الخبر");
+  if(!f)return postNews("");
+  const img=new Image();
+  img.onload=()=>{
+    const k=Math.min(1,720/Math.max(img.width,img.height)),c=document.createElement("canvas");
+    c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    postNews(c.toDataURL("image/jpeg",0.75));
+  };
+  img.onerror=()=>msg($("nps"),"الصورة مش شغالة","نشر الخبر");
+  img.src=URL.createObjectURL(f);
+};
+onSnapshot(query(collection(db,"news"),orderBy("ts","desc")),s=>{news=s.docs.map(d=>({id:d.id,...d.data()}));render()});
 render();
 </script>
 </body>
