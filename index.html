@@ -42,6 +42,12 @@ textarea{resize:vertical}
 .nw h3{margin:0 0 6px;font-size:16px}
 .nw p{margin:0;white-space:pre-wrap;line-height:1.7;font-size:14px}
 .nw .g{text-align:start;margin-top:8px}
+.cl{cursor:pointer}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end}
+.sh{background:var(--card);color:var(--tx);width:100%;max-width:560px;margin:0 auto;border-radius:16px 16px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));max-height:80vh;overflow:auto;position:relative}
+.sh h2{margin:0 0 8px;font-size:18px}
+.sh h3{margin:14px 0 6px;font-size:14px;color:var(--mut)}
+#shx{position:absolute;top:10px;inset-inline-start:12px;border:0;background:none;color:var(--mut);font-size:22px}
 .empty{text-align:center;color:var(--mut);padding:24px 0}
 label{font-size:12px;color:var(--mut)}
 [hidden]{display:none!important}
@@ -125,6 +131,7 @@ label{font-size:12px;color:var(--mut)}
 <button class="pri" id="nps">نشر الخبر</button>
 </div>
 </div>
+<div id="sheet" hidden><div class="sh"><button id="shx">✕</button><div id="shc"></div></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getFirestore,collection,addDoc,setDoc,deleteDoc,doc,onSnapshot,query,orderBy} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -143,7 +150,7 @@ let tab="m",players=[],matches=[],user=null,cl={groups:[]},clm=[],news=[];
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null){if(x instanceof Node)e.append(x);else e.textContent=x}return e};
 let logos={};
-const nm=n=>{const s=document.createElement("span");const u=logos[n];if(u&&u.startsWith("data:image/")){const i=document.createElement("img");i.src=u;i.className="lg";i.alt="";s.append(i)}s.append(document.createTextNode(n));return s};
+const nm=(n,plain)=>{const s=document.createElement("span");if(!plain){s.className="cl";s.onclick=()=>openTeam(n)}const u=logos[n];if(u&&u.startsWith("data:image/")){const i=document.createElement("img");i.src=u;i.className="lg";i.alt="";s.append(i)}s.append(document.createTextNode(n));return s};
 const nb=n=>{const b=document.createElement("b");b.append(nm(n));return b};
 const split=s=>(s||"").split(/[,،]/).map(x=>x.trim()).filter(Boolean);
 const msg=(b,t,o)=>{b.textContent=t;setTimeout(()=>b.textContent=o,2500)};
@@ -365,6 +372,38 @@ $("nps").onclick=()=>{
   img.src=URL.createObjectURL(f);
 };
 onSnapshot(query(collection(db,"news"),orderBy("ts","desc")),s=>{news=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+function openTeam(n){
+  const ms=[...matches,...clm].filter(m=>m.home===n||m.away===n);
+  const T={p:0,w:0,d:0,l:0,f:0,a:0},S={};
+  ms.forEach(m=>{
+    const h=m.home===n,gf=h?m.hs:m.as,ga=h?m.as:m.hs;
+    T.p++;T.f+=gf;T.a+=ga;
+    if(gf>ga)T.w++;else if(gf<ga)T.l++;else T.d++;
+    const seen=new Set();
+    ((h?m.hg:m.ag)||[]).forEach(x=>{S[x]=S[x]||{g:0,m:0};S[x].g++;if(!seen.has(x)){seen.add(x);S[x].m++}});
+  });
+  const c=$("shc");c.textContent="";
+  const hd=el("h2");hd.append(nm(n,1));c.append(hd);
+  if(!T.p){c.append(el("div","empty","مفيش مباريات للاسم ده لسه"))}
+  else{
+    const st=el("div","st"),add=(t,v)=>{const sp=el("span",0,t+": ");sp.append(el("b",0,v));st.append(sp)};
+    add("المباريات",T.p);add("نسبة الفوز",Math.round(T.w/T.p*100)+"%");
+    add("فوز / تعادل / خسارة",T.w+" / "+T.d+" / "+T.l);add("أهداف له / عليه",T.f+" / "+T.a);
+    c.append(st);
+    c.append(el("h3",0,"اللاعبين وأهدافهم"));
+    const rows=Object.entries(S).sort((a,b)=>b[1].g-a[1].g);
+    if(!rows.length)c.append(el("div","empty","مفيش أهداف متسجلة بأسماء لاعبين"));
+    else{
+      const t=el("table"),r0=el("tr");
+      ["#","اللاعب","أهداف","في مباريات"].forEach(x=>r0.append(el("th",0,x)));t.append(r0);
+      rows.forEach(([name,v],i)=>{const tr=el("tr");[i+1,name,v.g,v.m].forEach((x,j)=>tr.append(el("td",j===2?"pts":"",x)));t.append(tr)});
+      c.append(t);
+    }
+  }
+  $("sheet").hidden=false;
+}
+$("shx").onclick=()=>$("sheet").hidden=true;
+$("sheet").onclick=e=>{if(e.target.id==="sheet")$("sheet").hidden=true};
 render();
 </script>
 </body>
